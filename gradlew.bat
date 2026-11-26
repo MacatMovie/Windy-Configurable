@@ -15,7 +15,7 @@ set "TASKS=%*"
 if "%~1"=="" set "TASKS=build"
 
 echo %TASKS% | findstr /I /C:"clean" >nul
-if not errorlevel 1 if exist "%ROOT%build-output" rmdir /S /Q "%ROOT%build-output"
+if not errorlevel 1 if exist "%ROOT%dist" rmdir /S /Q "%ROOT%dist"
 
 if not exist "%ROOT%targets\forge-1.20.1\gradlew.bat" (
     echo ERROR: Target projects are missing. Run this from the Windy monorepo root.
@@ -49,7 +49,7 @@ echo.
 echo ============================================================
 echo All 10 Windy targets completed successfully.
 echo If the build task was run, release JARs are collected in:
-echo   %ROOT%build-output
+echo   %ROOT%dist
 echo ============================================================
 exit /b 0
 
@@ -72,10 +72,10 @@ if not "%RESULT%"=="0" (
 exit /b 0
 
 :collectJars
-if not exist "%ROOT%build-output" mkdir "%ROOT%build-output" >nul 2>nul
+if not exist "%ROOT%dist" mkdir "%ROOT%dist" >nul 2>nul
 for %%T in (forge-1.20.1 fabric-1.20.1 fabric-1.21.1 neoforge-1.21.1 fabric-26.1.x neoforge-26.1.x fabric-26.2.x neoforge-26.2.x fabric-26.3.x neoforge-26.3.x) do (
     for %%J in ("%ROOT%targets\%%T\build\libs\Windy_*.jar") do (
-        if exist "%%~fJ" copy /Y "%%~fJ" "%ROOT%build-output\" >nul
+        if exist "%%~fJ" copy /Y "%%~fJ" "%ROOT%dist\" >nul
     )
 )
 exit /b 0

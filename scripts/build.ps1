@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $TargetsDir = Join-Path $Root 'targets'
-$OutputDir = Join-Path $Root 'build-output'
+$OutputDir = Join-Path $Root 'dist'
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 $transcriptStarted = $false
@@ -102,7 +102,7 @@ try {
     )
 
     if ($CollectOnly) {
-        Write-Host "Rebuilding build-output from existing target outputs (no compilation)..." -ForegroundColor Cyan
+        Write-Host "Rebuilding dist from existing target outputs (no compilation)..." -ForegroundColor Cyan
         $totalCollected = 0
         foreach ($t in $allTargets) { $totalCollected += (Collect-TargetJars $t) }
         Write-Host "Collected $totalCollected jar(s) into: $OutputDir" -ForegroundColor Green

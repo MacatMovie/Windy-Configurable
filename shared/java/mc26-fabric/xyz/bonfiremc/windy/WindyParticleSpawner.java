@@ -32,6 +32,12 @@ public final class WindyParticleSpawner {
     }
 
     public static void onClientTick(Minecraft minecraft) {
+        // Client tick events still run while singleplayer is paused.
+        // Skip the entire spawn pass instead of accumulating queued particles.
+        if (minecraft.isPaused()) {
+            return;
+        }
+
         ClientLevel world = minecraft.level;
         LocalPlayer player = minecraft.player;
         if (world == null || player == null || world.dimension() != Level.OVERWORLD) {
@@ -43,7 +49,11 @@ public final class WindyParticleSpawner {
             return;
         }
 
-        boolean useStrongWind = world.isRaining() || world.isThundering();
+        boolean synced = LivingWindCompat.isActive();
+        float strength = synced ? LivingWindCompat.strength() : 0.0f;
+        double syncedDensity = synced ? LivingWindCompat.spawnRateMultiplier(strength) : 0.0D;
+        if (synced && syncedDensity <= 0.0D) return;
+        boolean useStrongWind = synced ? LivingWindCompat.useStrongParticle(strength) : world.isRaining() || world.isThundering();
         if (!canSpawn(useStrongWind)) {
             return;
         }
@@ -60,20 +70,20 @@ public final class WindyParticleSpawner {
             int z = playerZ + random.nextInt(PARTICLE_RANGE) - random.nextInt(PARTICLE_RANGE);
             blockPos.set(x, y, z);
 
-            if (blockPos.getY() < config.getActiveMinimumWindHeight()) {
+            if (!synced && blockPos.getY() < config.getActiveMinimumWindHeight()) {
                 continue;
             }
             if (config.windMustSeeSky && !world.canSeeSky(blockPos)) {
                 continue;
             }
 
-            double heightMultiplier = config.getHeightSpawnRateMultiplier(blockPos.getY());
+            double heightMultiplier = synced ? 1.0D : config.getHeightSpawnRateMultiplier(blockPos.getY());
             if (heightMultiplier <= 0.0D) {
                 continue;
             }
 
             double biomeMultiplier = 1.0D;
-            if (config.biomeWind != null && config.biomeWind.enabled) {
+            if (!synced && config.biomeWind != null && config.biomeWind.enabled) {
                 biomeMultiplier = config.getBiomeSpawnRateMultiplier(world.getBiome(blockPos));
                 if (biomeMultiplier <= 0.0D) {
                     continue;
@@ -81,7 +91,7 @@ public final class WindyParticleSpawner {
             }
 
             double baseChancePercent = world.isThundering() ? 0.020D : 0.015D;
-            double finalChancePercent = baseChancePercent * heightMultiplier * biomeMultiplier;
+            double finalChancePercent = synced ? 0.015D * syncedDensity : baseChancePercent * heightMultiplier * biomeMultiplier;
             if (random.nextDouble() * 100.0D <= finalChancePercent) {
                 spawn(
                         world,
@@ -102,7 +112,8 @@ public final class WindyParticleSpawner {
         }
 
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.particleEngine == null) {
+        // Never enqueue wind particles while the integrated game is paused.
+        if (minecraft.isPaused() || minecraft.particleEngine == null) {
             return;
         }
 

@@ -87,7 +87,7 @@ echo ============================================================
 if "!FAILED!"=="0" (
     echo ALL SELECTED BUILDS FINISHED SUCCESSFULLY.
     echo Built !BUILT! target(s).
-    echo Finished jars are in: %~dp0build-output
+    echo Finished jars are in: %~dp0dist
 ) else (
     echo SELECTED BUILDS FINISHED WITH !FAILED! FAILURE(S).
     echo Failed:!FAILURES!

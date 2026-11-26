@@ -36,7 +36,8 @@ public final class WindyParticleSpawner {
         }
 
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.particleEngine == null) {
+        // Never enqueue wind particles while the integrated game is paused.
+        if (minecraft.isPaused() || minecraft.particleEngine == null) {
             return;
         }
 

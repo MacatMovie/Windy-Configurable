@@ -12,7 +12,7 @@ echo Windy - BUILD ALL
 echo ============================================================
 echo Live output is enabled.
 echo Log: %LOG%
-echo Finished jars: %~dp0build-output
+echo Finished jars: %~dp0dist
 echo ============================================================
 echo.
 
@@ -24,7 +24,7 @@ echo.
 echo ============================================================
 if "%EXITCODE%"=="0" (
     echo BUILD ALL FINISHED SUCCESSFULLY.
-    echo Finished jars are in: %~dp0build-output
+    echo Finished jars are in: %~dp0dist
 ) else (
     echo BUILD ALL FAILED. Exit code: %EXITCODE%
     echo Please send me this log file:

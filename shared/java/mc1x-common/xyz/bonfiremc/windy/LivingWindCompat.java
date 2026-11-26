@@ -1,15 +1,26 @@
 package xyz.bonfiremc.windy;
 
-import java.lang.reflect.Method;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
 import xyz.bonfiremc.windy.particle.WindParticle;
+
+import java.lang.reflect.Method;
 
 /** Optional, reflection-only bridge so Windy keeps no hard dependency on Living Wind. */
 public final class LivingWindCompat {
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     private static boolean attempted;
     private static boolean available;
     private static Method hasWindState;
     private static Method localStrength;
     private static Method directionDegrees;
+
+    private static boolean clientApiResolveFailureLogged;
+    private static boolean particleApiFailureLogged;
+    private static boolean hasWindStateFailureLogged;
+    private static boolean strengthFailureLogged;
+    private static boolean directionFailureLogged;
 
     private LivingWindCompat() {}
 
@@ -17,25 +28,37 @@ public final class LivingWindCompat {
         if (attempted) return;
         attempted = true;
 
-        // Resolve the client wind API independently. Failure of the optional particle-immunity
-        // registration must never disable the rest of the Living Wind integration.
+        // Living Wind is optional. A missing class means the mod is simply not installed and
+        // should stay completely silent. If the class exists but the expected API cannot be
+        // bound, log that once because otherwise the integration would fail invisibly.
         try {
             Class<?> api = Class.forName("com.macatmovie.livingwind.api.ClientWindApi");
             hasWindState = api.getMethod("hasWindState");
             localStrength = api.getMethod("localStrength");
             directionDegrees = api.getMethod("directionDegrees");
             available = true;
-        } catch (Throwable ignored) {
+        } catch (ClassNotFoundException ignored) {
             available = false;
+            return;
+        } catch (Throwable error) {
+            available = false;
+            if (!clientApiResolveFailureLogged) {
+                clientApiResolveFailureLogged = true;
+                LOGGER.warn("Living Wind was detected, but Windy could not bind its client wind API. Living Wind integration will remain disabled.", error);
+            }
             return;
         }
 
+        // ParticleWindApi is helpful but not required for the visual bridge. Keep the main
+        // integration active if this optional registration changes in another Living Wind build.
         try {
             Class<?> particleApi = Class.forName("com.macatmovie.livingwind.api.ParticleWindApi");
             particleApi.getMethod("registerImmuneParticleClass", Class.class).invoke(null, WindParticle.class);
-        } catch (Throwable ignored) {
-            // Older/newer Living Wind builds may expose a different particle API. The visual
-            // wind bridge still works, so do not mark the whole integration unavailable.
+        } catch (Throwable error) {
+            if (!particleApiFailureLogged) {
+                particleApiFailureLogged = true;
+                LOGGER.warn("Windy connected to Living Wind, but could not register its particle class as Living Wind-managed. Wind direction integration will continue.", error);
+            }
         }
     }
 
@@ -51,7 +74,11 @@ public final class LivingWindCompat {
         if (!available) return false;
         try {
             return Boolean.TRUE.equals(hasWindState.invoke(null));
-        } catch (Throwable ignored) {
+        } catch (Throwable error) {
+            if (!hasWindStateFailureLogged) {
+                hasWindStateFailureLogged = true;
+                LOGGER.warn("Windy could not read Living Wind's synchronized wind state. Falling back to standalone Windy behavior.", error);
+            }
             return false;
         }
     }
@@ -64,14 +91,28 @@ public final class LivingWindCompat {
 
     public static float strength() {
         if (!isActive()) return 0.0f;
-        try { return ((Number) localStrength.invoke(null)).floatValue(); }
-        catch (Throwable ignored) { return 0.0f; }
+        try {
+            return ((Number) localStrength.invoke(null)).floatValue();
+        } catch (Throwable error) {
+            if (!strengthFailureLogged) {
+                strengthFailureLogged = true;
+                LOGGER.warn("Windy could not read Living Wind's local wind strength. Using zero strength for this integration.", error);
+            }
+            return 0.0f;
+        }
     }
 
     public static float directionDegrees() {
         if (!isActive()) return 0.0f;
-        try { return ((Number) directionDegrees.invoke(null)).floatValue(); }
-        catch (Throwable ignored) { return 0.0f; }
+        try {
+            return ((Number) directionDegrees.invoke(null)).floatValue();
+        } catch (Throwable error) {
+            if (!directionFailureLogged) {
+                directionFailureLogged = true;
+                LOGGER.warn("Windy could not read Living Wind's wind direction. Using the fallback direction for this integration.", error);
+            }
+            return 0.0f;
+        }
     }
 
     public static double spawnRateMultiplier(float strength) {

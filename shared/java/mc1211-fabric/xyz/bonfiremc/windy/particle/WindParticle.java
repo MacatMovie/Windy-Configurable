@@ -10,16 +10,20 @@ import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import xyz.bonfiremc.windy.LivingWindCompat;
 
 public class WindParticle extends TextureSheetParticle {
     private final SpriteSet sprites;
 
     /**
-     * Render Windy as a world-space vertical ribbon whenever Living Wind is installed.
-     * The sprite animation itself runs left -> right, so local +X (the sprite's right edge)
-     * is aligned to Living Wind's horizontal travel direction. This deliberately bypasses
+     * Render Windy as a two-sided world-space vertical ribbon when Living Wind
+     * has a synchronized wind state.
+     * Its animation frames progress left to right in the texture, but the particle UVs
+     * map increasing U toward local -X. Rotate by 180 degrees so visible motion matches
+     * Living Wind's horizontal travel direction. This deliberately bypasses
      * Minecraft's camera-facing billboard rotation instead of merely changing its mode.
      */
     private static Quaternionf livingWindRotation() {
@@ -34,8 +38,9 @@ public class WindParticle extends TextureSheetParticle {
 
         windX /= length;
         windZ /= length;
-        // JOML Y rotation maps local +X to (cos(yaw), 0, -sin(yaw)).
-        float yaw = (float) Math.atan2(-windZ, windX);
+        // Local -X is the texture's positive horizontal animation direction.
+        // Match the 1.20.1 Forge/Fabric ribbon fix and preserve wind-aligned motion.
+        float yaw = (float) (Math.atan2(-windZ, windX) + Math.PI);
         return new Quaternionf().rotateY(yaw);
     }
 
@@ -58,12 +63,59 @@ public class WindParticle extends TextureSheetParticle {
 
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTick) {
-        if (LivingWindCompat.isInstalled()) {
-            // Do not call super.render here: that path starts from a camera-facing billboard.
-            this.renderRotatedQuad(buffer, camera, livingWindRotation(), partialTick);
+        if (!LivingWindCompat.isActive()) {
+            // Preserve ordinary camera-facing Windy when LW is absent or disabled.
+            super.render(buffer, camera, partialTick);
             return;
         }
-        super.render(buffer, camera, partialTick);
+        // The vanilla rotated-quad renderer draws only the front face. With the
+        // world-aligned wind ribbon, that makes particles disappear from the
+        // leeward viewing direction. Draw both windward and leeward faces.
+        renderLivingWindQuad(buffer, camera, livingWindRotation(), partialTick);
+    }
+
+    private void renderLivingWindQuad(VertexConsumer buffer, Camera camera, Quaternionf rotation, float partialTick) {
+        Vec3 cameraPos = camera.getPosition();
+        float renderX = (float) (this.xo + (this.x - this.xo) * partialTick - cameraPos.x);
+        float renderY = (float) (this.yo + (this.y - this.yo) * partialTick - cameraPos.y);
+        float renderZ = (float) (this.zo + (this.z - this.zo) * partialTick - cameraPos.z);
+        float quadSize = this.getQuadSize(partialTick);
+
+        Vector3f[] corners = {
+                new Vector3f(-1.0F, -1.0F, 0.0F),
+                new Vector3f(-1.0F, 1.0F, 0.0F),
+                new Vector3f(1.0F, 1.0F, 0.0F),
+                new Vector3f(1.0F, -1.0F, 0.0F)
+        };
+        for (Vector3f corner : corners) {
+            corner.rotate(rotation);
+            corner.mul(quadSize);
+            corner.add(renderX, renderY, renderZ);
+        }
+
+        float u0 = this.getU0();
+        float u1 = this.getU1();
+        float v0 = this.getV0();
+        float v1 = this.getV1();
+        int light = this.getLightColor(partialTick);
+
+        renderVertex(buffer, corners[0], u1, v1, light);
+        renderVertex(buffer, corners[1], u1, v0, light);
+        renderVertex(buffer, corners[2], u0, v0, light);
+        renderVertex(buffer, corners[3], u0, v1, light);
+        // Reverse winding preserves backface visibility without mirroring the
+        // UVs independently of the particle's physical orientation.
+        renderVertex(buffer, corners[3], u0, v1, light);
+        renderVertex(buffer, corners[2], u0, v0, light);
+        renderVertex(buffer, corners[1], u1, v0, light);
+        renderVertex(buffer, corners[0], u1, v1, light);
+    }
+
+    private void renderVertex(VertexConsumer buffer, Vector3f position, float u, float v, int light) {
+        buffer.addVertex(position.x(), position.y(), position.z())
+                .setUv(u, v)
+                .setColor(this.rCol, this.gCol, this.bCol, this.alpha)
+                .setLight(light);
     }
 
     @Override

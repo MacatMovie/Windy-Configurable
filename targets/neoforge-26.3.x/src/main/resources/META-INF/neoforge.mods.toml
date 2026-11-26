@@ -7,6 +7,8 @@ version="${mod_version}"
 displayName="${mod_name}"
 displayURL="https://github.com/BonfireMC/Windy"
 logoFile="assets/windy/icon.png"
+iconFile="assets/windy/icon.png"
+iconBlur=true
 authors="${mod_authors}"
 description='''${mod_description}
 

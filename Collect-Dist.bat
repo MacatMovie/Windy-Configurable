@@ -3,7 +3,7 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 echo ============================================================
-echo Windy - REBUILD BUILD-OUTPUT FROM EXISTING BUILDS
+echo Windy - REBUILD DIST FROM EXISTING BUILDS
 echo ============================================================
 echo This does NOT compile anything.
 echo It only copies already-built release jars from targets\*\build\libs.
@@ -15,7 +15,7 @@ set "EXITCODE=%ERRORLEVEL%"
 
 echo.
 if "%EXITCODE%"=="0" (
-    echo Finished. Jars are in: %~dp0build-output
+    echo Finished. Jars are in: %~dp0dist
 ) else (
     echo Collection failed. Exit code: %EXITCODE%
 )
